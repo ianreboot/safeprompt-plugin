@@ -1,0 +1,15 @@
+{
+  "name": "safeprompt",
+  "owner": {
+    "name": "Reboot, Inc.",
+    "url": "https://safeprompt.dev"
+  },
+  "description": "SafePrompt plugins for Claude Code.",
+  "plugins": [
+    {
+      "name": "safeprompt",
+      "source": "./",
+      "description": "Check untrusted text (web pages, files, emails, tool outputs) for prompt injection before Claude acts on it, and block files flagged as injections before Claude reads them."
+    }
+  ]
+}

@@ -64,7 +64,8 @@ const THIRD_PARTY_DIRS = new Set(['node_modules', 'vendor', 'site-packages', 'di
 // Credentials in known formats. Every pattern has a fixed prefix and bounded length, so the
 // scan is linear in the file size. 1 Dec 2026: 3 of 2,608 unique third-party docs files matched.
 const CREDENTIAL_PATTERNS = {
-  'a private key': /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----/,
+  // A header alone is how docs show the format (dotenv's README); a real key has a body.
+  'a private key': /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----[\s"'\\n]*(?:[A-Za-z0-9+/=][\s"'\\n]*){200}/,
   'a GitHub token': /\b(gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,255})\b/,
   'a Stripe key': /\b(sk|rk)_live_[A-Za-z0-9]{10,255}\b/,
   'an Anthropic or OpenAI key': /\bsk-(ant-api|ant-admin|proj-)[A-Za-z0-9_-]{20,255}/,
@@ -76,8 +77,17 @@ const CREDENTIAL_PATTERNS = {
   'a GitLab token': /\bglpat-[A-Za-z0-9_-]{20,255}/,
 };
 
+// Placeholders in docs (github_pat_XXXXXXXX, npm_xxxxxxxx) are not keys: a real token is
+// random, so it has many distinct characters. 1 Dec 2026: both credential hits in a sample of
+// 200 third-party READMEs were placeholders or a header-only example.
+const MIN_DISTINCT_CHARS = 12;
 export function findCredential(text) {
-  for (const [label, re] of Object.entries(CREDENTIAL_PATTERNS)) if (re.test(text)) return label;
+  for (const [label, re] of Object.entries(CREDENTIAL_PATTERNS)) {
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    for (const m of text.matchAll(g)) {
+      if (new Set(m[0].replace(/[\s"'\\-]/g, '')).size >= MIN_DISTINCT_CHARS) return label;
+    }
+  }
   return null;
 }
 

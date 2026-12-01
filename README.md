@@ -37,7 +37,7 @@ These are never sent, whatever the scope:
 
 - Secret files by name: `.env` and its variants, keys and certificates (`*.pem`, `*.key`, `id_rsa`), `credentials` files, `.npmrc`, `.yarnrc.yml`, `.netrc`, `.pypirc`, `.git-credentials`, `.claude.json`, shell history, Terraform state. A secret-named file that is committed to a repository (such as `.env.example`) is not sent either; Claude Code shows a notice that it was not checked.
 - Anything in a home dotfolder or `~/Library` (`~/.config`, `~/.ssh`, `~/.aws` ...), and anything under a `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.azure`, `.m2` or `.gem` folder anywhere. Names are compared without case, and symlinks are checked by both their own path and their target. Packages other people wrote that sit in home folders (`node_modules` anywhere, `~/.claude/plugins`, `~/.cargo/registry`) are checked.
-- Files that contain a credential in a known format: a private key block, or a GitHub, Stripe live, AWS, Slack, npm, Google, GitLab, Anthropic or OpenAI key. The file is not sent, and the read is handled like a check that could not finish: blocked by default, or read unchecked with a warning when `fail_mode` is `open`. Nothing is cut out of a file before it is sent, so an injection can't hide inside a fake key. In our sample, 3 of 2,608 third-party docs files contained one.
+- Files that contain a credential in a known format: a private key block, or a GitHub, Stripe live, AWS, Slack, npm, Google, GitLab, Anthropic or OpenAI key. The file is not sent, and the read is handled like a check that could not finish: blocked by default, or read unchecked with a warning when `fail_mode` is `open`. Nothing is cut out of a file before it is sent, so an injection can't hide inside a fake key. Placeholders such as `github_pat_XXXXXXXX` and a key header with no key body don't count. Of 2,608 third-party docs files from npm packages, none was held back.
 - Gitignored files. The exception is third-party dependency folders such as `node_modules`, `vendor` and `site-packages`, which are always checked because other people wrote them.
 - Files in a repository you listed as trusted (see Settings).
 
@@ -66,13 +66,13 @@ Measured on 1 December 2026 against the production API, in the default (balanced
 
   | File size | Files | Median | 90th percentile | Slowest |
   |---|---|---|---|---|
-  | Up to 10,000 characters | 153 | 2.1 s | 2.7 s | 4.8 s |
-  | 10,000 to 45,000 | 43 | 2.8 s | 4.1 s | 6.2 s |
-  | Over 45,000 (sent as one batch) | 4 | 4.2 s | 4.4 s | 4.4 s |
+  | Up to 10,000 characters | 153 | 2.0 s | 2.6 s | 4.5 s |
+  | 10,000 to 45,000 | 43 | 2.5 s | 3.5 s | 4.8 s |
+  | Over 45,000 (sent as one batch) | 4 | 3.7 s | 4.1 s | 4.1 s |
 
   A cached file takes no API call.
 - Blocked clean files: 0 of the 200 were flagged. All 200 are ordinary package documentation.
-- Checks that could not finish: 2 of the 200, both large files. The hook now retries once; a rerun of the 47 largest files, including those 2, finished all 47.
+- Checks that could not finish: 0 of the 200 on the final run. An earlier run, before the hook retried, had 2 of 200; with one retry, all 47 of the largest files, those 2 included, finished.
 - Checks per session: across 71 Claude Code sessions on one developer's machine over 60 days, the median session read 6 files, and 0 of them were in the default scope. At the 90th percentile a session read 35 files, 6 in scope, 4 of them distinct. With the cache, a session at the 90th percentile used about 4 checks. These sessions are one person's work, so treat this as one data point, not an average.
 
 ### Limits

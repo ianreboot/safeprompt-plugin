@@ -364,7 +364,12 @@ test('review 6: crafted remotes never match a trusted prefix; dependencies in a 
 
 test('review 7: a check that runs out of time is denied by the hook itself, within the budget', async () => {
   const s = sandbox();
-  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  // Like a real hung request, the fake holds the event loop open (a real one holds a socket);
+  // Node 20 does not keep the process alive for an AbortSignal.timeout timer alone.
+  const hang = (url, init) => new Promise((_, reject) => {
+    const keep = setInterval(() => {}, 1000);
+    init.signal.addEventListener('abort', () => { clearInterval(keep); reject(init.signal.reason); });
+  });
   const t = Date.now();
   const r = await handle(ev(s.file('README.md', 'x\n')), envFor(s, { SAFEPROMPT_HOOK_BUDGET_MS: '3000', SAFEPROMPT_HOOK_TIMEOUT_MS: '60000' }), hang);
   assert.equal(decision(r), 'deny');

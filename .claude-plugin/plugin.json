@@ -1,8 +1,8 @@
 {
   "name": "safeprompt",
   "displayName": "SafePrompt",
-  "version": "0.1.0",
-  "description": "Check untrusted text (web pages, files, emails, tool outputs) for prompt injection before Claude acts on it.",
+  "version": "0.2.0",
+  "description": "Check untrusted text (web pages, files, emails, tool outputs) for prompt injection before Claude acts on it, and block files flagged as injections before Claude reads them.",
   "author": {
     "name": "Reboot, Inc.",
     "email": "arsh.s@rebootmedia.net",
@@ -11,7 +11,13 @@
   "homepage": "https://docs.safeprompt.dev/mcp",
   "repository": "https://github.com/ianreboot/safeprompt-plugin",
   "license": "MIT",
-  "keywords": ["security", "prompt-injection", "mcp", "agents"],
+  "keywords": [
+    "security",
+    "prompt-injection",
+    "mcp",
+    "agents",
+    "hooks"
+  ],
   "icon": "./logo.png",
   "documentationUrl": "https://docs.safeprompt.dev/mcp",
   "supportUrl": "https://safeprompt.dev/contact",
@@ -24,6 +30,33 @@
       "description": "Get a free key at https://dashboard.safeprompt.dev (10,000 checks a month).",
       "required": true,
       "sensitive": true
+    },
+    "scope": {
+      "type": "string",
+      "title": "Files the Read hook checks",
+      "description": "docs (default): documentation and data files such as README, *.md, *.txt, *.json, *.yaml. all: every text file. off: turn the Read hook off.",
+      "default": "docs",
+      "required": false
+    },
+    "fail_mode": {
+      "type": "string",
+      "title": "When a check cannot finish",
+      "description": "closed (default): block the read. open: let the read go ahead unchecked and show a warning.",
+      "default": "closed",
+      "required": false
+    },
+    "trusted_repos": {
+      "type": "string",
+      "title": "Trusted repositories",
+      "description": "Comma-separated git remote prefixes whose files are never sent, for example github.com/your-org. Leave empty to check every repository.",
+      "default": "",
+      "required": false
     }
+  },
+  "network": {
+    "hosts": [
+      "mcp.safeprompt.dev",
+      "api.safeprompt.dev"
+    ]
   }
 }

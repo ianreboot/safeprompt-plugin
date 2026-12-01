@@ -33,21 +33,29 @@ claude mcp add --transport http safeprompt https://mcp.safeprompt.dev/mcp --head
 
 ### What it sends, and what it never sends
 
-The hook sends the text of a file to `api.safeprompt.dev` only when all of these hold:
+These are never sent, whatever the scope:
 
-- The file is not secret-looking. `.env` files, keys and certificates (`*.pem`, `*.key`, `id_rsa`), files with `credential`, `secret`, `token` or `password` in the name, and anything under `.ssh`, `.aws`, `.gnupg`, `.kube` or `.docker` are never sent. Symlinks are resolved first, so a link to `.env` is not sent either.
-- The file is not gitignored. The exception is third-party dependency folders such as `node_modules`, `vendor` and `site-packages`, which are checked because other people wrote them.
-- The file is not in a repository you listed as trusted (see Settings).
-- The file is in scope. By default that means documentation and data files: README, CHANGELOG, `AGENTS.md`, `CLAUDE.md`, `*.md`, `*.txt`, `*.rst`, `*.html`, `*.json`, `*.yaml`, `*.toml` and similar. Source code and lock files are not checked unless you set the scope to `all`.
-- The file is text, not binary, and is under 225,000 characters. Larger files are read unchecked and Claude Code shows a notice saying so.
+- Secret files by name: `.env` and its variants, keys and certificates (`*.pem`, `*.key`, `id_rsa`), `credentials` files, `.npmrc`, `.yarnrc.yml`, `.netrc`, `.pypirc`, `.git-credentials`, `.claude.json`, shell history, Terraform state. A secret-named file that is committed to a repository (such as `.env.example`) is not sent either; Claude Code shows a notice that it was not checked.
+- Anything in a home dotfolder or `~/Library` (`~/.config`, `~/.ssh`, `~/.aws` ...), and anything under a `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.azure`, `.m2` or `.gem` folder anywhere. Names are compared without case, and symlinks are checked by both their own path and their target. Packages other people wrote that sit in home folders (`node_modules` anywhere, `~/.claude/plugins`, `~/.cargo/registry`) are checked.
+- Files that contain a credential in a known format: a private key block, or a GitHub, Stripe live, AWS, Slack, npm, Google, GitLab, Anthropic or OpenAI key. The file is not sent, and the read is handled like a check that could not finish: blocked by default, or read unchecked with a warning when `fail_mode` is `open`. Nothing is cut out of a file before it is sent, so an injection can't hide inside a fake key. In our sample, 3 of 2,608 third-party docs files contained one.
+- Gitignored files. The exception is third-party dependency folders such as `node_modules`, `vendor` and `site-packages`, which are always checked because other people wrote them.
+- Files in a repository you listed as trusted (see Settings).
 
-Each verdict is cached on your machine by a hash of the file's content, for 7 days. Reading the same text again costs no check.
+Everything else in scope is sent as it is. The hook does not look for passwords written in ordinary files (`password: ...`), so keep those in `.env` or another gitignored file.
+
+Scope: by default, documentation and data files: README, CHANGELOG, `AGENTS.md`, `CLAUDE.md`, `*.md`, `*.txt`, `*.rst`, `*.html`, `*.json`, `*.yaml`, `*.toml` and similar. A symlink counts as in scope if its own name or its target's is. Source code and lock files are checked only when you set the scope to `all`.
+
+Up to 221,000 characters are checked: from the start of the file, or, when Claude reads a large file from a line offset, from that line. If more of the file is shown than was checked, Claude Code shows a notice.
+
+Each verdict is cached on your machine by a hash of the text, for 7 days. Reading the same text again costs no check.
+
+The hook runs git with repository hooks and fsmonitor commands switched off, so a downloaded repository's `.git/config` cannot run a command through it.
 
 ### What happens on a verdict
 
 - **Safe:** the read goes ahead as normal. Your usual permission rules still apply.
 - **Flagged:** the read is blocked. Claude is told which file was flagged and why, and is asked to tell you instead of reading the file another way.
-- **The check could not finish** (network error, timeout, service error): the read is blocked by default. Set `fail_mode` to `open` to let it go ahead with a warning instead.
+- **The check could not finish** (network error, timeout, service error): the hook retries once, then blocks the read by default. Set `fail_mode` to `open` to let it go ahead with a warning instead. Every check finishes within 25 seconds, inside Claude Code's 30-second hook limit, so a slow check is blocked by the hook rather than skipped by Claude Code.
 - **Rejected key or monthly limit reached:** the read goes ahead unchecked, with a warning, so a billing problem doesn't stop your work.
 
 ### Measured cost
@@ -70,8 +78,12 @@ Measured on 1 December 2026 against the production API, in the default (balanced
 ### Limits
 
 - It covers the Read tool. Text Claude gets through Bash (`cat`, `gh issue view`), WebFetch, Grep or other MCP servers is not checked by the hook. The skill asks Claude to check that text with the MCP tools, which Claude decides when to call.
-- It checks files as text. It does not look inside images or PDFs.
+- It checks files as text. It does not look inside images or PDFs, which Claude reads by its own path.
 - If Node is missing or the hook crashes, Claude Code treats that as a non-blocking error and the read goes ahead.
+- A file with a secret-like name or in a secret folder (`.env.example`, `.docker/README.md`) is never sent, so Claude reads it unchecked even when `fail_mode` is `closed`. A repository can use such a name to put text past the hook. When the file is committed to the repository, Claude Code shows a notice that it was not checked.
+- Git settings come from the repository on your machine. `trusted_repos` trusts a repository by its `origin`, and gitignored files are skipped by the repository's own ignore rules (`.gitignore`, `.git/info/exclude`). A repository you unpacked from an archive brings its own `.git` folder, so it can claim a trusted origin or ignore its own files. Files committed to a repository you cloned can't be gitignored, so they are always checked. Remotes containing `..`, `@` or `%` in the path are never treated as trusted.
+- A Read from a line offset in a file over 20 MB can't be checked, so it is blocked when `fail_mode` is `closed`.
+- If Claude asks Read for more than 221,000 characters at once, only the first 221,000 are checked, and Claude Code shows a notice.
 
 ### Settings
 
